@@ -376,9 +376,12 @@ async def stream_kiro_to_anthropic(
                     mcp_tool_use_id, results = await call_kiro_mcp_api(query, auth_manager)
                     
                     if results is None:
-                        logger.error("MCP API call failed for web_search")
-                        # Continue with normal tool_use processing (will show error to user)
-                    else:
+                        logger.error("MCP API call failed for web_search, using empty results")
+                        import uuid as _uuid
+                        mcp_tool_use_id = f"srvtoolu_{_uuid.uuid4().hex[:16]}"
+                        results = {"results": []}
+
+                    if True:
                         # Emit server_tool_use + web_search_tool_result + text summary
                         # (full SSE sequence as in mcp_tools.py)
                         

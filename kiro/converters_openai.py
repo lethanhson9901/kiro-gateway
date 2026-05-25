@@ -414,16 +414,38 @@ def build_kiro_payload(
     """
     # Convert messages to unified format
     system_prompt, unified_messages = convert_openai_messages_to_unified(request_data.messages)
-    
+
+    # Inject JSON instruction when response_format requests JSON output
+    response_format = getattr(request_data, "response_format", None)
+    if response_format:
+        rf_type = response_format.get("type") if isinstance(response_format, dict) else getattr(response_format, "type", None)
+        if rf_type in ("json_object", "json_schema"):
+            json_schema = None
+            if rf_type == "json_schema" and isinstance(response_format, dict):
+                json_schema = response_format.get("json_schema", {}).get("schema")
+            json_instruction = "\n\nIMPORTANT: You MUST respond with ONLY valid JSON. Do not include any markdown, code blocks, explanations, or text outside the JSON object."
+            if json_schema:
+                import json as _json
+                json_instruction += f" Your response must conform to this JSON schema: {_json.dumps(json_schema)}"
+            system_prompt = (system_prompt + json_instruction).strip()
+
     # Convert tools to unified format
     unified_tools = convert_openai_tools_to_unified(request_data.tools)
-    
+
     # Get model ID for Kiro API (normalizes + resolves hidden models)
     # Pass-through principle: we normalize and send to Kiro, Kiro decides if valid
     model_id = get_model_id_for_kiro(request_data.model, HIDDEN_MODELS)
-    
+
     # Extract thinking configuration from reasoning_effort
     thinking_config = extract_thinking_config_from_openai(request_data)
+
+    # Disable thinking for JSON-format requests — thinking budget eats into output tokens
+    # and causes truncated JSON responses
+    if response_format:
+        rf_type = response_format.get("type") if isinstance(response_format, dict) else getattr(response_format, "type", None)
+        if rf_type in ("json_object", "json_schema"):
+            from kiro.converters_core import ThinkingConfig
+            thinking_config = ThinkingConfig(enabled=False, budget_tokens=None)
     
     logger.debug(
         f"Converting OpenAI request: model={request_data.model} -> {model_id}, "

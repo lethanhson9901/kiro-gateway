@@ -429,7 +429,8 @@ async def chat_completions(request: Request, request_data: ChatCompletionRequest
                             model_cache,
                             auth_manager,
                             request_messages=messages_for_tokenizer,
-                            request_tools=tools_for_tokenizer
+                            request_tools=tools_for_tokenizer,
+                            response_format=getattr(request_data, "response_format", None)
                         )
                         
                         await http_client.close()
@@ -722,7 +723,7 @@ async def chat_completions(request: Request, request_data: ChatCompletionRequest
             return StreamingResponse(stream_wrapper(), media_type="text/event-stream")
         
         else:
-            
+
             # Non-streaming mode - collect entire response
             openai_response = await collect_stream_response(
                 http_client.client,
@@ -731,7 +732,8 @@ async def chat_completions(request: Request, request_data: ChatCompletionRequest
                 model_cache,
                 auth_manager,
                 request_messages=messages_for_tokenizer,
-                request_tools=tools_for_tokenizer
+                request_tools=tools_for_tokenizer,
+                response_format=getattr(request_data, "response_format", None)
             )
             
             await http_client.close()

@@ -573,6 +573,16 @@ async def stream_with_first_token_retry(
         yield chunk
 
 
+def _strip_markdown_code_block(text: str) -> str:
+    """Strip markdown code block wrapper (e.g. ```json ... ```) from text."""
+    import re
+    stripped = text.strip()
+    match = re.match(r'^```(?:\w+)?\s*\n?(.*?)\n?```$', stripped, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return text
+
+
 async def collect_stream_response(
     client: httpx.AsyncClient,
     response: httpx.Response,
@@ -580,7 +590,8 @@ async def collect_stream_response(
     model_cache: "ModelInfoCache",
     auth_manager: "KiroAuthManager",
     request_messages: Optional[list] = None,
-    request_tools: Optional[list] = None
+    request_tools: Optional[list] = None,
+    response_format: Optional[dict] = None
 ) -> dict:
     """
     Collect full response from streaming stream.
@@ -647,6 +658,10 @@ async def collect_stream_response(
         except (json.JSONDecodeError, IndexError):
             continue
     
+    # Strip markdown code block if response_format requests JSON
+    if response_format and response_format.get("type") in ("json_object", "json_schema"):
+        full_content = _strip_markdown_code_block(full_content)
+
     # Form final response
     message = {"role": "assistant", "content": full_content}
     if full_reasoning_content:

@@ -402,28 +402,26 @@ def extract_thinking_config_from_anthropic(request: AnthropicMessagesRequest) ->
         ThinkingConfig(enabled=True, budget_tokens=8000)
     """
     if not request.thinking:
-        # No thinking specified → use defaults
-        return ThinkingConfig(enabled=True, budget_tokens=None)
-    
-    if not isinstance(request.thinking, dict):
-        # Invalid format → use defaults
-        return ThinkingConfig(enabled=True, budget_tokens=None)
-    
-    thinking_type = request.thinking.get("type")
-    
-    if thinking_type == "disabled":
-        # Explicitly disabled
+        # No thinking specified → disabled by default (only enable when client explicitly requests it)
         return ThinkingConfig(enabled=False, budget_tokens=None)
-    
+
+    if not isinstance(request.thinking, dict):
+        # Invalid format → disabled
+        return ThinkingConfig(enabled=False, budget_tokens=None)
+
+    thinking_type = request.thinking.get("type")
+
+    if thinking_type == "disabled":
+        return ThinkingConfig(enabled=False, budget_tokens=None)
+
     if thinking_type == "enabled":
-        # Extract budget_tokens
         budget = request.thinking.get("budget_tokens")
         if budget:
             logger.debug(f"Extracted thinking config from Anthropic: type='enabled', budget={budget}")
         return ThinkingConfig(enabled=True, budget_tokens=budget)
-    
-    # Unknown type → use defaults
-    return ThinkingConfig(enabled=True, budget_tokens=None)
+
+    # Unknown type → disabled
+    return ThinkingConfig(enabled=False, budget_tokens=None)
 
 
 def anthropic_to_kiro(
@@ -464,8 +462,10 @@ def anthropic_to_kiro(
     # Pass-through principle: we normalize and send to Kiro, Kiro decides if valid
     model_id = get_model_id_for_kiro(request.model, HIDDEN_MODELS)
 
-    # Extract thinking configuration from thinking parameter
-    thinking_config = extract_thinking_config_from_anthropic(request)
+    # Always disable thinking — Kiro handles reasoning internally.
+    # Client-requested thinking budgets (e.g. llmai's 31999 tokens) eat into output
+    # tokens and cause empty responses or truncated JSON.
+    thinking_config = ThinkingConfig(enabled=False, budget_tokens=None)
 
     logger.debug(
         f"Converting Anthropic request: model={request.model} -> {model_id}, "
